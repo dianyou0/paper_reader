@@ -144,12 +144,34 @@ textarea {
 .topbar-skill-chip {
   display: inline-flex;
   align-items: center;
+  gap: 0.45rem;
   padding: 0.35rem 0.7rem;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: rgba(255, 252, 246, 0.88);
   color: var(--text);
   font-size: 0.9rem;
+}
+
+.topbar-skill-chip-name {
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-skill-delete {
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  border-color: rgba(163, 41, 39, 0.18);
+  background: rgba(163, 41, 39, 0.08);
+  color: var(--danger);
+  font-size: 0.78rem;
+}
+
+.topbar-skill-delete:hover:not(:disabled) {
+  background: rgba(163, 41, 39, 0.14);
+  color: #7f1f1d;
 }
 
 .topbar-actions {

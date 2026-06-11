@@ -25,6 +25,7 @@ const api = {
   },
   listSkills: () => ipcRenderer.invoke("skills:list"),
   importSkills: () => ipcRenderer.invoke("skills:import"),
+  deleteSkill: (skillId) => ipcRenderer.invoke("skills:delete", skillId),
   openSkillsFolder: () => ipcRenderer.invoke("skills:openDirectory"),
   sendChat: (request) => ipcRenderer.invoke("chat:send", request)
 };

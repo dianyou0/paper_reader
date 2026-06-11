@@ -8,9 +8,10 @@ import {
   readFileSync,
   readdirSync,
   statSync,
+  unlinkSync,
   writeFileSync
 } from "node:fs";
-import { basename, extname, join } from "node:path";
+import { basename, extname, join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
 import dotenv from "dotenv";
@@ -22,6 +23,7 @@ import type {
   LoadedDocument,
   OcrProvider,
   PdfParseProgress,
+  SkillDeleteResult,
   PdfParserProvider,
   PdfPage,
   SkillListResult,
@@ -980,6 +982,23 @@ const toSkillId = (value: string): string =>
     .replace(/\.[^.]+$/, "")
     .toLowerCase() || `skill-${Date.now()}`;
 
+const isPathWithinDirectory = (filePath: string, directoryPath: string): boolean => {
+  const resolvedDirectory = resolve(directoryPath);
+  const resolvedFile = resolve(filePath);
+  return resolvedFile === resolvedDirectory || resolvedFile.startsWith(`${resolvedDirectory}${sep}`);
+};
+
+const enrichSkillManifest = (
+  skill: SkillManifest,
+  filePath: string,
+  source: "bundled" | "user"
+): SkillManifest => ({
+  ...skill,
+  source,
+  filePath,
+  deletable: source === "user"
+});
+
 const extractMarkdownFrontMatter = (
   content: string
 ): { metadata: Record<string, string>; body: string } => {
@@ -1016,7 +1035,10 @@ const extractMarkdownFrontMatter = (
   };
 };
 
-const parseMarkdownSkill = (filePath: string): SkillManifest | null => {
+const parseMarkdownSkill = (
+  filePath: string,
+  source: "bundled" | "user"
+): SkillManifest | null => {
   const raw = readFileSync(filePath, "utf-8");
   const { metadata, body } = extractMarkdownFrontMatter(raw);
   const fileStem = basename(filePath, extname(filePath));
@@ -1033,15 +1055,19 @@ const parseMarkdownSkill = (filePath: string): SkillManifest | null => {
     return null;
   }
 
-  return {
-    id: metadata.id ?? toSkillId(fileStem),
-    name,
-    description:
-      metadata.description ??
-      firstParagraph?.slice(0, 120) ??
-      "Imported Markdown skill.",
-    systemPrompt
-  };
+  return enrichSkillManifest(
+    {
+      id: metadata.id ?? toSkillId(fileStem),
+      name,
+      description:
+        metadata.description ??
+        firstParagraph?.slice(0, 120) ??
+        "Imported Markdown skill.",
+      systemPrompt
+    },
+    filePath,
+    source
+  );
 };
 
 const loadSkills = async (): Promise<SkillListResult> => {
@@ -1055,8 +1081,9 @@ const loadSkills = async (): Promise<SkillListResult> => {
   const loadedById = new Map<string, SkillManifest>();
   for (const filePath of skillFiles) {
     try {
+      const source = isPathWithinDirectory(filePath, userSkillDirectory) ? "user" : "bundled";
       if (filePath.endsWith(".md")) {
-        const markdownSkill = parseMarkdownSkill(filePath);
+        const markdownSkill = parseMarkdownSkill(filePath, source);
         if (markdownSkill?.id && markdownSkill?.name) {
           loadedById.set(markdownSkill.id, markdownSkill);
         }
@@ -1066,7 +1093,7 @@ const loadSkills = async (): Promise<SkillListResult> => {
       const moduleUrl = `${pathToFileURL(filePath).href}?t=${Date.now()}`;
       const module = (await import(moduleUrl)) as { default?: SkillManifest };
       if (module.default?.id && module.default?.name) {
-        loadedById.set(module.default.id, module.default);
+        loadedById.set(module.default.id, enrichSkillManifest(module.default, filePath, source));
       }
     } catch (error) {
       console.error(`Failed to load skill ${filePath}`, error);
@@ -1108,6 +1135,34 @@ const importSkillFiles = async (): Promise<SkillImportResult | null> => {
   return {
     importedFiles,
     userSkillDirectory
+  };
+};
+
+const deleteSkillFile = async (skillId: string): Promise<SkillDeleteResult> => {
+  const userSkillDirectory = getUserSkillsDir();
+  const skillResult = await loadSkills();
+  const targetSkill = skillResult.skills.find((skill) => skill.id === skillId);
+
+  if (!targetSkill) {
+    throw new Error(`Skill "${skillId}" not found.`);
+  }
+  if (!targetSkill.deletable || !targetSkill.filePath) {
+    throw new Error("Only imported skills can be deleted.");
+  }
+  if (!isPathWithinDirectory(targetSkill.filePath, userSkillDirectory)) {
+    throw new Error("Refusing to delete a skill outside the user skill directory.");
+  }
+  if (!existsSync(targetSkill.filePath)) {
+    return {
+      deleted: false,
+      deletedSkillId: skillId
+    };
+  }
+
+  unlinkSync(targetSkill.filePath);
+  return {
+    deleted: true,
+    deletedSkillId: skillId
   };
 };
 
@@ -1247,6 +1302,7 @@ ipcMain.handle("translation:loadCached", (_event, document: LoadedDocument) =>
 );
 ipcMain.handle("skills:list", () => loadSkills());
 ipcMain.handle("skills:import", async () => importSkillFiles());
+ipcMain.handle("skills:delete", async (_event, skillId: string) => deleteSkillFile(skillId));
 ipcMain.handle("skills:openDirectory", async () => openSkillsDirectory());
 ipcMain.handle("chat:send", async (_event, request: ChatRequest) =>
   chatWithModel(request, readConfig())

@@ -89,6 +89,9 @@ export interface SkillManifest {
   description: string;
   systemPrompt?: string;
   quickActions?: SkillQuickAction[];
+  source?: "bundled" | "user";
+  filePath?: string;
+  deletable?: boolean;
 }
 
 export interface SkillListResult {
@@ -100,6 +103,11 @@ export interface SkillListResult {
 export interface SkillImportResult {
   importedFiles: string[];
   userSkillDirectory: string;
+}
+
+export interface SkillDeleteResult {
+  deleted: boolean;
+  deletedSkillId: string;
 }
 
 export interface ChatMessage {

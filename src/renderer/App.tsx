@@ -424,6 +424,35 @@ export function App() {
     }
   };
 
+  const deleteSkill = async (skill: SkillManifest) => {
+    if (!skill.deletable) {
+      return;
+    }
+
+    const confirmed = window.confirm(`确认删除 skill “${skill.name}” 吗？`);
+    if (!confirmed) {
+      return;
+    }
+
+    setErrorMessage("");
+    try {
+      if (!api) {
+        throw new Error("Desktop bridge unavailable.");
+      }
+      const result = await api.deleteSkill(skill.id);
+      const loadedSkills = await api.listSkills();
+      setSkills(loadedSkills.skills);
+      setSelectedSkillIds((current) => {
+        const availableIds = new Set(loadedSkills.skills.map((item) => item.id));
+        const retained = current.filter((item) => availableIds.has(item) && item !== result.deletedSkillId);
+        return retained.length > 0 ? retained : loadedSkills.skills.map((item) => item.id);
+      });
+      setStatusText(result.deleted ? `已删除 skill：${skill.name}` : `skill 已不存在：${skill.name}`);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Skill delete failed.");
+    }
+  };
+
   const startTranslation = async () => {
     if (!documentData) {
       setErrorMessage("请先导入 PDF。");
@@ -575,7 +604,17 @@ export function App() {
               <div className="topbar-skill-list">
                 {skills.map((skill) => (
                   <span key={skill.id} className="topbar-skill-chip">
-                    {skill.name}
+                    <span className="topbar-skill-chip-name">{skill.name}</span>
+                    {skill.deletable ? (
+                      <button
+                        type="button"
+                        className="topbar-skill-delete"
+                        onClick={() => void deleteSkill(skill)}
+                        disabled={busyState !== "idle"}
+                      >
+                        删除
+                      </button>
+                    ) : null}
                   </span>
                 ))}
               </div>

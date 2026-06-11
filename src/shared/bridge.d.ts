@@ -3,6 +3,7 @@ import type {
   ChatRequest,
   LoadedDocument,
   PdfParseProgress,
+  SkillDeleteResult,
   SkillImportResult,
   SkillListResult,
   SkillManifest,
@@ -27,6 +28,7 @@ declare global {
       onTranslationProgress: (listener: (progress: TranslationProgress) => void) => () => void;
       listSkills: () => Promise<SkillListResult>;
       importSkills: () => Promise<SkillImportResult | null>;
+      deleteSkill: (skillId: string) => Promise<SkillDeleteResult>;
       openSkillsFolder: () => Promise<string>;
       sendChat: (
         request: ChatRequest
